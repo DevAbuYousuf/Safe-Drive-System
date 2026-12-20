@@ -1,0 +1,11 @@
+
+{
+  "name": "safedrive",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev:server": "pnpm --filter @safedrive/server dev",
+    "build:server": "pnpm --filter @safedrive/server build",
+    "typecheck:server": "pnpm --filter @safedrive/server typecheck"
+  }
+}
