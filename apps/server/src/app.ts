@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import mongoose from "mongoose";
+import authRoutes from "./modules/auth/auth.routes.js";
 
 import { env } from "./config/env.js";
 import { notFound } from "./middleware/not-found.js";
@@ -38,7 +39,7 @@ app.get("/api/health", (_req, res) => {
     timestamp: new Date().toISOString(),
   });
 });
-
+app.use("/api/auth", authRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
