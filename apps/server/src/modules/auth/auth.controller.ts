@@ -5,6 +5,9 @@ import { registerSchema } from "./auth.validation.js";
 import { registerUser } from "./auth.service.js";
 import { loginSchema } from "./auth.validation.js";
 import { loginUser } from "./auth.service.js";
+import type { AuthRequest } from "./auth.middleware.js";
+import User from "../users/user.model.js";
+import { AppError } from "../../utils/app-error.js";
 
 export const registerController = async (
   req: Request,
@@ -69,4 +72,42 @@ export const loginController = async (
     next(error);
   }
 };
+
+export const getMeController = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    // Find authenticated user
+    const user = await User.findById(req.user?.id);
+
+    if (!user) {
+      throw new AppError("User not found", 404);
+    }
+
+    if (!user.isActive) {
+      throw new AppError("Your account is inactive", 403);
+    }
+
+    // Return safe profile information
+    res.status(200).json({
+      success: true,
+      message: "Profile retrieved successfully",
+      data: {
+        id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        bloodGroup: user.bloodGroup,
+        role: user.role,
+        isVerified: user.isVerified,
+        createdAt: user.createdAt,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 
