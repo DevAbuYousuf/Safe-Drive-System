@@ -1,13 +1,18 @@
 
 import type { Request, Response, NextFunction } from "express";
-
-import { registerSchema } from "./auth.validation.js";
-import { registerUser } from "./auth.service.js";
-import { loginSchema } from "./auth.validation.js";
-import { loginUser } from "./auth.service.js";
 import type { AuthRequest } from "./auth.middleware.js";
 import User from "../users/user.model.js";
 import { AppError } from "../../utils/app-error.js";
+import {
+  registerUser,
+  loginUser,
+  refreshAccessToken,
+} from "./auth.service.js";
+import {
+  registerSchema,
+  loginSchema,
+  refreshTokenSchema,
+} from "./auth.validation.js";
 
 export const registerController = async (
   req: Request,
@@ -109,5 +114,38 @@ export const getMeController = async (
     next(error);
   }
 };
+
+export const refreshTokenController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    // 1. Validate request body
+    const validation = refreshTokenSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: validation.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    // 2. Generate new tokens
+    const result = await refreshAccessToken(validation.data);
+
+    // 3. Send response
+    res.status(200).json({
+      success: true,
+      message: "Token refreshed successfully",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 
 
