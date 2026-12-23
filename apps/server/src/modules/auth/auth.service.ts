@@ -225,3 +225,40 @@ export const refreshAccessToken = async (
   };
 };
 
+export const logoutUser = async (
+  input: RefreshTokenInput
+) => {
+  // 1. Hash the received refresh token
+  const tokenHash = hashRefreshToken(input.refreshToken);
+
+  // 2. Revoke the active refresh token
+  const revokedToken = await RefreshToken.findOneAndUpdate(
+    {
+      tokenHash,
+      revokedAt: null,
+    },
+    {
+      $set: {
+        revokedAt: new Date(),
+      },
+    },
+    {
+      new: true,
+    }
+  );
+
+  // 3. Check whether token was revoked
+  if (!revokedToken) {
+    throw new AppError(
+      "Invalid or already revoked refresh token",
+      401
+    );
+  }
+
+  // 4. Return success
+  return {
+    loggedOut: true,
+  };
+};
+
+

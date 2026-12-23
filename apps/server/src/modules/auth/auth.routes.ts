@@ -4,6 +4,7 @@ import {
   registerController,
   loginController,
   getMeController,
+  refreshTokenController,
 } from "./auth.controller.js";
 
 import { authenticate } from "./auth.middleware.js";
@@ -16,5 +17,8 @@ router.get("/me", authenticate, getMeController);
 router.post("/register", registerController);
 // User Login
 router.post("/login", loginController);
+
+//refresh access token
+router.post("/refresh", refreshTokenController);
 
 export default router;

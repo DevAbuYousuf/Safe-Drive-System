@@ -7,6 +7,7 @@ import {
   registerUser,
   loginUser,
   refreshAccessToken,
+  logoutUser,
 } from "./auth.service.js";
 import {
   registerSchema,
@@ -146,6 +147,39 @@ export const refreshTokenController = async (
     next(error);
   }
 };
+
+export const logoutController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    // 1. Validate request body
+    const validation = refreshTokenSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: validation.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    // 2. Revoke refresh token
+    const result = await logoutUser(validation.data);
+
+    // 3. Send response
+    res.status(200).json({
+      success: true,
+      message: "Logout successful",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 
 
 
