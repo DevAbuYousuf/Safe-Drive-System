@@ -136,34 +136,56 @@ const expiresAt = new Date(
   };
 };
 
+
 export const refreshAccessToken = async (
   input: RefreshTokenInput
 ) => {
-  // 1. Hash the received refresh token
+  // 1. Hash received token
   const tokenHash = hashRefreshToken(input.refreshToken);
 
-  // 2. Find a valid, active token
+  // 2. Find token, including revoked tokens
   const storedToken = await RefreshToken.findOne({
     tokenHash,
-    revokedAt: null,
-    expiresAt: { $gt: new Date() },
   }).select("+tokenHash");
 
   if (!storedToken) {
+    throw new AppError("Invalid refresh token", 401);
+  }
+
+  // 3. Detect reuse of revoked token
+  if (storedToken.revokedAt) {
+    // Revoke all active tokens in this family
+    await RefreshToken.updateMany(
+      {
+        familyId: storedToken.familyId,
+        revokedAt: null,
+      },
+      {
+        $set: {
+          revokedAt: new Date(),
+        },
+      }
+    );
+
     throw new AppError(
-      "Invalid, expired or revoked refresh token",
+      "Refresh token reuse detected. Session family revoked",
       401
     );
   }
 
-  // 3. Check user
+  // 4. Check expiration
+  if (storedToken.expiresAt.getTime() <= Date.now()) {
+    throw new AppError("Refresh token expired", 401);
+  }
+
+  // 5. Find active user
   const user = await User.findById(storedToken.userId);
 
   if (!user || !user.isActive) {
     throw new AppError("User account unavailable", 401);
   }
 
-  // 4. Generate new access token
+  // 6. Generate new access token
   const accessToken = jwt.sign(
     {
       sub: user._id.toString(),
@@ -176,7 +198,7 @@ export const refreshAccessToken = async (
     }
   );
 
-  // 5. Generate new refresh token
+  // 7. Generate new refresh token
   const newRefreshToken = randomBytes(64).toString("base64url");
 
   const newTokenHash = hashRefreshToken(newRefreshToken);
@@ -185,7 +207,7 @@ export const refreshAccessToken = async (
     Date.now() + 14 * 24 * 60 * 60 * 1000
   );
 
-  // 6. Atomically revoke the old token
+  // 8. Atomically revoke old token
   const revokedToken = await RefreshToken.findOneAndUpdate(
     {
       _id: storedToken._id,
@@ -208,7 +230,7 @@ export const refreshAccessToken = async (
     );
   }
 
-  // 7. Store the new refresh token hash
+  // 9. Store new token in the same family
   await RefreshToken.create({
     userId: user._id,
     tokenHash: newTokenHash,
@@ -216,7 +238,7 @@ export const refreshAccessToken = async (
     expiresAt: newExpiresAt,
   });
 
-  // 8. Return new tokens
+  // 10. Return new tokens
   return {
     accessToken,
     refreshToken: newRefreshToken,
@@ -224,6 +246,7 @@ export const refreshAccessToken = async (
     refreshTokenExpiresIn: 14 * 24 * 60 * 60,
   };
 };
+
 
 export const logoutUser = async (
   input: RefreshTokenInput
