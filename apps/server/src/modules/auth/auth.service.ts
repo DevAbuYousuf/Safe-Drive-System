@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
+
 import User from "../users/user.model.js";
 import RefreshToken from "./refresh-token.model.js";
 
@@ -13,6 +14,7 @@ import type {
   LoginInput,
   RefreshTokenInput,
 } from "./auth.validation.js";
+import mongoose from "mongoose";
 
 // Generate SHA-256 hash of refresh token
 const hashRefreshToken = (token: string): string => {
@@ -136,14 +138,13 @@ const expiresAt = new Date(
   };
 };
 
-
 export const refreshAccessToken = async (
   input: RefreshTokenInput
 ) => {
-  // 1. Hash received token
+  // 1. Hash the received refresh token
   const tokenHash = hashRefreshToken(input.refreshToken);
 
-  // 2. Find token, including revoked tokens
+  // 2. Find the stored token
   const storedToken = await RefreshToken.findOne({
     tokenHash,
   }).select("+tokenHash");
@@ -152,9 +153,8 @@ export const refreshAccessToken = async (
     throw new AppError("Invalid refresh token", 401);
   }
 
-  // 3. Detect reuse of revoked token
+  // 3. Detect reuse of an already revoked token
   if (storedToken.revokedAt) {
-    // Revoke all active tokens in this family
     await RefreshToken.updateMany(
       {
         familyId: storedToken.familyId,
@@ -200,45 +200,62 @@ export const refreshAccessToken = async (
 
   // 7. Generate new refresh token
   const newRefreshToken = randomBytes(64).toString("base64url");
-
   const newTokenHash = hashRefreshToken(newRefreshToken);
 
   const newExpiresAt = new Date(
     Date.now() + 14 * 24 * 60 * 60 * 1000
   );
 
-  // 8. Atomically revoke old token
-  const revokedToken = await RefreshToken.findOneAndUpdate(
-    {
-      _id: storedToken._id,
-      revokedAt: null,
-      expiresAt: { $gt: new Date() },
-    },
-    {
-      $set: {
-        revokedAt: new Date(),
-        replacedByTokenHash: newTokenHash,
-      },
-    },
-    { new: true }
-  );
+  // 8. Start MongoDB transaction
+  const session = await mongoose.startSession();
 
-  if (!revokedToken) {
-    throw new AppError(
-      "Refresh token already used or revoked",
-      401
-    );
+  try {
+    await session.withTransaction(async () => {
+      // Revoke old refresh token
+      const revokedToken = await RefreshToken.findOneAndUpdate(
+        {
+          _id: storedToken._id,
+          revokedAt: null,
+          expiresAt: { $gt: new Date() },
+        },
+        {
+          $set: {
+            revokedAt: new Date(),
+            replacedByTokenHash: newTokenHash,
+          },
+        },
+        {
+          new: true,
+          session,
+        }
+      );
+
+      if (!revokedToken) {
+        throw new AppError(
+          "Refresh token already used or revoked",
+          401
+        );
+      }
+
+      // Create new refresh token in the same transaction
+      await RefreshToken.create(
+        [
+          {
+            userId: user._id,
+            tokenHash: newTokenHash,
+            familyId: storedToken.familyId,
+            expiresAt: newExpiresAt,
+          },
+        ],
+        { session }
+      );
+    });
+  } finally {
+    // Always close the transaction session
+    await session.endSession();
   }
 
-  // 9. Store new token in the same family
-  await RefreshToken.create({
-    userId: user._id,
-    tokenHash: newTokenHash,
-    familyId: storedToken.familyId,
-    expiresAt: newExpiresAt,
-  });
-
-  // 10. Return new tokens
+  // 9. Return new tokens
   return {
     accessToken,
     refreshToken: newRefreshToken,
