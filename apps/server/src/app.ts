@@ -8,6 +8,7 @@ import authRoutes from "./modules/auth/auth.routes.js";
 import { env } from "./config/env.js";
 import { notFound } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
+import guardianRoutes from "./modules/guardians/guardian.routes.js";
 
 const app = express();
 
@@ -40,6 +41,7 @@ app.get("/api/health", (_req, res) => {
   });
 });
 app.use("/api/auth", authRoutes);
+app.use("/api/guardians", guardianRoutes);
 app.use(notFound);
 app.use(errorHandler);
 

@@ -173,25 +173,27 @@ export const deleteGuardian = async (
     throw new AppError("Guardian not found", 404);
   }
 
-  guardian.isActive = false;
-  guardian.isPrimary = false;
+// Remember whether this guardian was primary
+const wasPrimary = guardian.isPrimary;
 
-  await guardian.save();
+guardian.isActive = false;
+guardian.isPrimary = false;
 
-  // If deleted guardian was primary,
-  // promote another active guardian.
-  if (guardian.isPrimary === false) {
-    const anotherGuardian = await Guardian.findOne({
-      userId,
-      isActive: true,
-    }).sort({ createdAt: 1 });
+await guardian.save();
 
-    if (anotherGuardian) {
-      anotherGuardian.isPrimary = true;
-      await anotherGuardian.save();
-    }
+// If deleted guardian was primary,
+// promote another active guardian.
+if (wasPrimary) {
+  const anotherGuardian = await Guardian.findOne({
+    userId,
+    isActive: true,
+  }).sort({ createdAt: 1 });
+
+  if (anotherGuardian) {
+    anotherGuardian.isPrimary = true;
+    await anotherGuardian.save();
   }
-
+}
   return {
     deleted: true,
   };
